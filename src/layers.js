@@ -2,9 +2,10 @@
 import { markRaw } from 'vue'; import { C, feed, ago, n0, rad, deg, calm } from './util.js'; import { G, flyTo, hint } from './globe.js'; import { info } from './countries.js';
 let S; const css = C.Color.fromCssColorString, many = (n, one, more) => `${n0(n)} ${n === 1 ? one : more}`, spot = o => o.city && o.city !== o.country ? `${o.city}, ${o.country}` : o.country;
 function sprite(size, draw) { const c = document.createElement('canvas'); c.width = c.height = size; const g = c.getContext('2d'); g.translate(size / 2, size / 2); g.scale(size / 64, size / 64); g.fillStyle = g.strokeStyle = '#fff'; draw(g); return c; }
-const glow = (g, r, core) => { const d = g.createRadialGradient(0, 0, 0, 0, 0, r); d.addColorStop(0, '#fff'); d.addColorStop(core, '#ffffffee'); d.addColorStop(core + .08, '#ffffff66'); d.addColorStop(1, '#fff0'); g.fillStyle = d; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill(); };
-const rings = g => { glow(g, 12, .5); g.strokeStyle = '#fff'; for (const [r, a, w] of [[15, .9, 2.4], [22, .52, 1.7], [29, .26, 1.2]]) { g.globalAlpha = a; g.lineWidth = w; g.beginPath(); g.arc(0, 0, r, 0, 7); g.stroke(); } };
-const ART = { dot: sprite(64, g => glow(g, 30, .22)), ring: sprite(128, rings), small: sprite(32, rings) }; // the small one stays clean when a ring is only a few pixels wide
+const disc = (g, r) => { g.beginPath(); g.arc(0, 0, r, 0, 7); };
+const DOT = sprite(32, g => { disc(g, 14); g.fill(); }), CIRCLE = sprite(64, g => { disc(g, 24); g.globalAlpha = .3; g.fill(); g.globalAlpha = 1; g.lineWidth = 5; g.stroke(); });
+const soft = c => C.Color.lerp(css(c), css('#8fa3ad'), .22, new C.Color()), short = n => n < 1000 ? String(n) : n < 9950 ? (n / 1000).toFixed(1).replace('.0', '') + 'k' : Math.round(n / 1000) + 'k';
+const badge = (text, color) => sprite(80, g => { disc(g, 28); g.fillStyle = '#0b1b22e6'; g.fill(); g.strokeStyle = color; g.lineWidth = 3.6; g.stroke(); if (!text) { disc(g, 8); g.fillStyle = color; return g.fill(); } g.fillStyle = '#f2efe6'; g.font = `600 ${text.length > 3 ? 19 : text.length > 2 ? 22 : 27}px "Readex Pro Variable", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 0, 1.5); });
 const BL = 'blocklist.de, addresses reported in the last 48 hours', HACKED = 'These machines are often hacked themselves, so the owner may not know.';
 const machines = (label, icon, color, what, tip, news) => ({ label, icon, color, every: 1800, unit: ['machine', 'machines'], what, tip, news, src: BL, site: 'https://www.blocklist.de/en/index.html', note: HACKED });
 const def = {
@@ -25,36 +26,56 @@ const def = {
 // DDoS lines take the colour of the country they are aimed at. The six most attacked get their own, the rest share grey.
 const TONES = ['#ff6b5e', '#4fc3f7', '#ffd54f', '#7fdc8a', '#c58bff', '#ff9f43'], REST = '#a9bcc0';
 export const L = {}, TIP = Object.fromEntries(Object.entries(def).map(([k, d]) => [k, d.tip]));
-const name = (l, o) => l.arcs ? `${o.from.country} to ${o.to.country}` : spot(o), line = (l, o) => l.arcs ? `${o.share.toFixed(1)}% of ${o.kind} attacks` : many(o.n, ...l.unit);
+const name = (l, o) => o.many ? `Around ${spot(o.top)}` : l.arcs ? `${o.from.country} to ${o.to.country}` : spot(o), line = (l, o) => l.arcs ? `${o.share.toFixed(1)}% of ${o.kind} attacks` : many(o.n, ...l.unit) + (o.many ? `, ${o.places} places` : '');
 
 export function init(store) {
   S = store; for (const [k, d] of Object.entries(def)) { L[k] = markRaw({ items: [], total: 0, ...d, key: k }); S.layers[k] = { key: k, label: d.label, icon: d.icon, color: d.color, on: false, locked: !!d.locked, count: 0, busy: false, error: '' }; }
-  const { scene } = G.viewer; let beat = 0;
-  scene.preRender.addEventListener(() => { if (calm) return; const now = Date.now(), pulse = now - beat > 50; if (pulse) beat = now; for (const l of Object.values(L)) { if (!S.layers[l.key].on || !l.group) continue;
-    if (l.arcs) { for (const o of l.items) { const x = ((now / o.speed) + o.phase) % 1 * (o.path.length - 1), i = Math.floor(x); o.comet.position = C.Cartesian3.lerp(o.path[i], o.path[Math.min(i + 1, o.path.length - 1)], x - i, o.at); } }
-    if (pulse) for (const o of l.big) o.mark.scale = o.size * (1 + .22 * Math.sin(now / 420 + o.lon)); } });
+  const { scene } = G.viewer; let beat = 0; document.fonts?.load('600 20px "Readex Pro Variable"').then(tidy, () => {});
+  scene.preRender.addEventListener(() => { const now = Date.now(); if (now - beat > 100) { beat = now; hideEdge(); } if (calm) return; for (const l of Object.values(L)) { if (!S.layers[l.key].on || !l.group) continue;
+    if (l.arcs) { for (const o of l.items) { const x = ((now / o.speed) + o.phase) % 1 * (o.path.length - 1), i = Math.floor(x); o.comet.position = C.Cartesian3.lerp(o.path[i], o.path[Math.min(i + 1, o.path.length - 1)], x - i, o.at); } } } });
   setInterval(() => { if (!document.hidden) for (const l of Object.values(L)) if (S.layers[l.key].on && Date.now() > (l.next || 0)) refresh(l); }, 2000);
-  const mouse = new C.ScreenSpaceEventHandler(scene.canvas); mouse.setInputAction(({ position: p }) => { const h = scene.pick(p, 14, 14)?.id; h?.l ? select(h.l, h.o) : S.card = null; }, C.ScreenSpaceEventType.LEFT_CLICK);
+  const mouse = new C.ScreenSpaceEventHandler(scene.canvas); mouse.setInputAction(({ position: p }) => { const h = scene.pick(p, 14, 14)?.id; h?.l ? choose(h.l, h.o) : S.card = null; }, C.ScreenSpaceEventType.LEFT_CLICK);
   let t; const unhover = () => { clearTimeout(t); if (S.hover) { S.hover = null; scene.canvas.style.cursor = ''; } };
   const probe = p => { const h = scene.pick(p, 12, 12)?.id; if (h?.l) { S.hover = { x: p.x, y: p.y, name: name(h.l, h.o), line: `${h.l.label}: ${line(h.l, h.o)}`, color: h.o.tone || h.l.color }; scene.canvas.style.cursor = 'pointer'; } else unhover(); };
   scene.canvas.addEventListener('pointermove', e => { if (e.buttons) return unhover(); const b = scene.canvas.getBoundingClientRect(), p = new C.Cartesian2(e.clientX - b.left, e.clientY - b.top), h = S.hover; if (h && Math.hypot(h.x - p.x, h.y - p.y) > 12) unhover(); clearTimeout(t); t = setTimeout(probe, 60, p); });
   for (const n of ['pointerdown', 'pointerleave', 'wheel']) scene.canvas.addEventListener(n, unhover, { passive: true });
 }
+// From far away, nearby reports of one type become one circle with their number in it. Circles are nudged apart so they do not pile up. Up close every report has its own place.
+const LEVELS = [{ cell: 13, from: 8.5e6, to: 1e9, gap: 1, zoom: 4.5e6 }, { cell: 4.5, from: 2.6e6, to: 8.5e6, gap: .34, zoom: 1.2e6 }], NEAR = new C.DistanceDisplayCondition(0, 2.6e6);
+let circles, timer; const tidy = () => { clearTimeout(timer); timer = setTimeout(arrange, 80); };
+function arrange() {
+  circles ||= G.viewer.scene.primitives.add(new C.BillboardCollection()); circles.removeAll();
+  for (const v of LEVELS) { const marks = [];
+    for (const l of Object.values(L)) { if (!S.layers[l.key].on || !l.items.length) continue; const cells = new Map();
+      for (const o of l.arcs ? by(l).map(c => ({ n: c.n, lat: c.best.lat, lon: c.best.lon, best: c.best })) : l.items) { const row = Math.floor((o.lat + 90) / v.cell), wide = v.cell / Math.max(.25, Math.cos(rad(-90 + (row + .5) * v.cell))), key = l.arcs ? o.best.cc : row + ',' + Math.floor((o.lon + 180) / wide), w = Math.sqrt(o.n); let m = cells.get(key); if (!m) cells.set(key, m = { l, n: 0, w: 0, x: 0, y: 0, places: 0, top: o }); m.n += o.n; m.places++; m.w += w; m.x += o.lon * w; m.y += o.lat * w; if (o.n > m.top.n) m.top = o; }
+      const list = [...cells.values()], most = Math.max(...list.map(m => m.n)); for (const m of list) { m.lon = m.x / m.w; m.lat = m.y / m.w; m.px = 21 + 11 * Math.sqrt(m.n / most); m.r = m.px / 11.2 * v.gap; marks.push(m); } }
+    spread(marks);
+    for (const m of marks) { const tone = m.top.best?.tone || m.l.color, text = m.l.arcs ? '' : short(m.n), o = m.top.best || (m.places === 1 ? m.top : { many: true, n: m.n, places: m.places, top: m.top, lat: m.y / m.w, lon: m.x / m.w, zoom: v.zoom }), lat = C.Math.clamp(m.lat, -85, 85); circles.add({ position: C.Cartesian3.fromDegrees(m.lon, lat), id: { l: m.l, o }, image: badge(text, tone), imageId: 'circle' + text + tone, scale: m.px / 70, disableDepthTestDistance: 0, distanceDisplayCondition: new C.DistanceDisplayCondition(v.from, v.to) }); } }
+}
+function spread(marks) { // Compares neighbours only: rows by latitude, each sorted by longitude.
+  marks.sort((a, b) => b.px - a.px); const reach = Math.max(...marks.map(m => m.r), .01) * 2.2;
+  for (let i = 0; i < 40; i++) { let moved = false; const rows = new Map(); for (const m of marks) { m.k = Math.max(.25, Math.cos(rad(m.lat))); const r = Math.floor(m.lat / reach); (rows.get(r) || rows.set(r, []).get(r)).push(m); } for (const r of rows.values()) r.sort((a, b) => a.lon - b.lon);
+    for (const [r, here] of rows) for (const row of [here, rows.get(r + 1)]) { if (!row) continue; let start = 0; here.forEach((p, a) => { const wide = reach / p.k * 1.5; while (start < row.length && row[start].lon < p.lon - wide) start++;
+      for (let b = row === here ? a + 1 : start; b < row.length; b++) { const q = row[b]; if (q.lon - p.lon > wide) break; const dy = q.lat - p.lat, dx = (q.lon - p.lon) * p.k, need = (p.r + q.r) * 1.08, d = Math.hypot(dx, dy) || .001; if (d >= need) continue; const push = (need - d) / 2, ux = d > .01 ? dx / d : Math.cos(a + b), uy = d > .01 ? dy / d : Math.sin(a + b); p.lon -= ux * push / p.k; p.lat -= uy * push; q.lon += ux * push / p.k; q.lat += uy * push; moved = true; } }); }
+    if (!moved) break; }
+}
+const eye = new C.Cartesian3(), out = new C.Cartesian3();
+function hideEdge() { if (!circles) return; const p = G.viewer.scene.camera.positionWC, limit = Math.min(.97, 6.378e6 / C.Cartesian3.magnitude(p) + .24); C.Cartesian3.normalize(p, eye); for (let i = 0; i < circles.length; i++) { const c = circles.get(i), on = C.Cartesian3.dot(C.Cartesian3.normalize(c.position, out), eye) > limit; if (c.show !== on) c.show = on; } } // circles pile up on the rim, so they wait until they turn into view
+const choose = (l, o) => { if (!o.many) return select(l, o); overview(l); flyTo(o.lat, o.lon, o.zoom); };
 function draw(l) {
   const { primitives } = G.viewer.scene; if (!l.group) { l.group = primitives.add(new C.BillboardCollection()); if (l.arcs) l.lines = primitives.add(new C.PolylineCollection()); } l.group.removeAll(); l.lines?.removeAll(); show(l);
-  const color = css(l.color), crowded = l.items.length > 300, near = new C.NearFarScalar(1e6, 2.1, 2.2e7, crowded ? .62 : .85); // crowded types stay small from far away and grow on the way in
-  if (l.arcs) { const most = Math.max(...l.items.map(o => o.share), .1), targets = by(l), tone = new Map(targets.map((c, i) => [c.cc, TONES[i] || REST])); for (const o of [...l.items].reverse()) { o.tone = tone.get(o.cc); const color = css(o.tone); o.path = arc(o.from, o.to); o.at = new C.Cartesian3(); o.speed = 2600 + Math.random() * 1800; o.phase = Math.random(); const w = o.share / most;
-    l.lines.add({ positions: o.path, width: 1.2 + 4 * Math.sqrt(w), id: { l, o }, material: C.Material.fromType('Color', { color: color.withAlpha(.25 + .45 * w) }) }); o.comet = l.group.add({ position: o.path[0], id: { l, o }, image: ART.dot, imageId: 'dot', color: C.Color.lerp(color, C.Color.WHITE, .5, new C.Color()), scale: .22 + .25 * w, scaleByDistance: near }); }
-    l.big = []; for (const c of targets) { const size = Math.min(1, .24 + Math.sqrt(c.n) * .06), o = { size, lon: c.best.lon }; o.mark = l.group.add({ position: C.Cartesian3.fromDegrees(c.best.lon, c.best.lat), id: { l, o: c.best }, image: ART.ring, imageId: 'ring', color: css(c.best.tone).withAlpha(.85), scale: size, scaleByDistance: near, disableDepthTestDistance: 1.2e6 }); l.big.push(o); } return; } // a ring on every country under attack
-  l.items.sort((a, b) => a.n - b.n); for (const o of l.items) { o.size = Math.min(1, l.ring ? .22 + Math.sqrt(o.n) * .035 : l.base * (crowded && o.n < 3 ? .75 : 1) + Math.log10(o.n) * .11); o.mark = l.group.add({ position: C.Cartesian3.fromDegrees(o.lon, o.lat), id: { l, o }, image: ART[o.size < .24 ? 'small' : 'ring'], imageId: o.size < .24 ? 'small' : 'ring', color: color.withAlpha(.78), scale: o.size *= o.size < .24 ? 4 : 1, scaleByDistance: near, disableDepthTestDistance: 1.2e6 }); }
-  l.big = l.items.slice(-60);
+  const color = soft(l.color), crowded = l.items.length > 300, near = new C.NearFarScalar(1e6, 2.1, 2.2e7, crowded ? .62 : .85); // crowded types stay small from far away and grow on the way in
+  if (l.arcs) { const most = Math.max(...l.items.map(o => o.share), .1), targets = by(l), tone = new Map(targets.map((c, i) => [c.cc, TONES[i] || REST])); for (const o of [...l.items].reverse()) { o.tone = tone.get(o.cc); const color = soft(o.tone); o.path = arc(o.from, o.to); o.at = new C.Cartesian3(); o.speed = 2600 + Math.random() * 1800; o.phase = Math.random(); const w = o.share / most;
+    l.lines.add({ positions: o.path, width: 1 + 1.6 * Math.sqrt(w), id: { l, o }, material: C.Material.fromType('Color', { color: color.withAlpha(.16 + .4 * w) }) }); o.comet = l.group.add({ position: o.path[0], id: { l, o }, image: DOT, imageId: 'dot', color, scale: .2 + .2 * w, scaleByDistance: near }); }
+    for (const c of targets) l.group.add({ position: C.Cartesian3.fromDegrees(c.best.lon, c.best.lat), id: { l, o: c.best }, image: CIRCLE, imageId: 'near', color: soft(c.best.tone).withAlpha(.9), scale: .3, scaleByDistance: near, distanceDisplayCondition: NEAR, disableDepthTestDistance: 1.2e6 }); return; } // a circle on every country under attack
+  l.items.sort((a, b) => a.n - b.n); for (const o of l.items) l.group.add({ position: C.Cartesian3.fromDegrees(o.lon, o.lat), id: { l, o }, image: CIRCLE, imageId: 'near', color: color.withAlpha(.85), scale: Math.min(.42, .1 + Math.log10(o.n + 1) * .09), scaleByDistance: near, distanceDisplayCondition: NEAR, disableDepthTestDistance: 1.2e6 });
 }
 // A curve that rises with distance. Both ends are country centres.
 function arc(a, b) { const g = new C.EllipsoidGeodesic(C.Cartographic.fromDegrees(a.lon, a.lat), C.Cartographic.fromDegrees(b.lon, b.lat)), d = g.surfaceDistance, same = d < 1e4, up = same ? 5e5 : Math.min(2.6e6, d * .22), out = []; for (let i = 0; i <= 64; i++) { const t = i / 64; if (same) { const w = t * 2 * Math.PI; out.push(C.Cartesian3.fromDegrees(a.lon + Math.sin(w) * 2.2, a.lat + (1 - Math.cos(w)) * 1.6, up * Math.sin(t * Math.PI))); continue; } const p = g.interpolateUsingFraction(t); p.height = up * Math.sin(t * Math.PI); out.push(C.Cartographic.toCartesian(p)); } return out; }
 const show = l => { const on = S.layers[l.key].on; if (l.group) l.group.show = on; if (l.lines) l.lines.show = on; };
 export function refresh(l) { if (l.busy) return l.busy; const s = S.layers[l.key]; l.next = Date.now() + l.every * 1000; s.busy = true;
-  return l.busy = (async () => { try { const r = await feed('layer', { k: l.key }); l.items = r.items.map(o => markRaw(o)); l.extra = r; draw(l); s.count = l.total = r.total - (r.unplaced || 0); s.error = ''; l.loaded = true; if (l.key === 'ransomware') S.facts.victims = r.day; } catch (e) { s.error = e.message || 'No answer'; l.next = Date.now() + 60000; } finally { l.busy = null; s.busy = false; S.facts.machines = ['logins', 'websites', 'spam', 'voip'].reduce((n, k) => n + (L[k].total || 0), 0); } })(); }
-export async function setLayer(k, on) { const l = L[k], s = S.layers[k]; if (!l || s.on === on) return l?.busy; s.on = on; show(l); if (on && (!l.loaded || Date.now() > (l.next || 0))) return refresh(l); }
+  return l.busy = (async () => { try { const r = await feed('layer', { k: l.key }); l.items = r.items.map(o => markRaw(o)); l.extra = r; draw(l); tidy(); s.count = l.total = r.total - (r.unplaced || 0); s.error = ''; l.loaded = true; if (l.key === 'ransomware') S.facts.victims = r.day; } catch (e) { s.error = e.message || 'No answer'; l.next = Date.now() + 60000; } finally { l.busy = null; s.busy = false; S.facts.machines = ['logins', 'websites', 'spam', 'voip'].reduce((n, k) => n + (L[k].total || 0), 0); } })(); }
+export async function setLayer(k, on) { const l = L[k], s = S.layers[k]; if (!l || s.on === on) return l?.busy; s.on = on; show(l); tidy(); if (on && (!l.loaded || Date.now() > (l.next || 0))) return refresh(l); }
 export async function need(k) { await setLayer(k, true); if (L[k].busy) await L[k].busy; if (S.layers[k].error && !L[k].items.length) throw new Error(!open(L[k]) ? L[k].label + (k === 'ddos' ? '' : ' data') + KEYED : `The ${L[k].label.toLowerCase()} source is not answering right now.`); return L[k]; }
 
 // ---------- the card ----------

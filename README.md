@@ -13,7 +13,7 @@
 
 [Quick start](#quick-start) · [What it shows](#what-it-shows) · [Commands](#talk-to-it) · [Reading the map](#reading-the-map-honestly) · [Privacy](#privacy-and-security) · [Licence](#licence)
 
-<img src="docs/all.jpg" alt="The globe with all thirteen types turned on and the world overview open">
+<img src="docs/all.jpg" alt="The globe with numbered circles showing how many attacks were reported in each area">
 
 </div>
 
@@ -24,6 +24,7 @@ It is the sister project of [Marsad](https://github.com/shady202/marsad), a live
 ## Highlights
 
 - **Thirteen types**, from DDoS and ransomware to AI attacks, data breaches and internet outages.
+- **Numbers you can open:** each circle shows how many reports an area has. Click it and it splits into smaller groups, then into single places.
 - **Country pages:** pick a country to see every type reported there and how it ranks.
 - **Advice on every card:** what the attack is and how to protect yourself.
 - **Security briefing:** alerts, news and research from 17 government agencies, publishers and research teams.
@@ -42,6 +43,10 @@ It is the sister project of [Marsad](https://github.com/shady202/marsad), a live
 <td width="50%" align="center"><img src="docs/country.jpg" alt="Everything reported in Germany"><br><b>Country page</b>, here Germany</td>
 </tr>
 </table>
+
+<div align="center">
+<img src="docs/europe.jpg" alt="Numbered circles across Europe"><br><b>Closer in</b>, the numbers split into smaller areas, here Europe
+</div>
 
 ## Quick start
 
@@ -69,6 +74,8 @@ npm start
 **Optional free key:** DDoS, route hijacks and internet outages come from Cloudflare Radar. Open **Settings** (the gear) and follow the steps to add a key.
 
 ## What it shows
+
+The number in a circle is the count of reports in that area, and the colour is the type. DDoS circles have a dot instead, because that data comes as percentages.
 
 | Type | What a spot means | Source | Refreshed |
 |---|---|---|---|
@@ -117,7 +124,8 @@ Small spelling mistakes and Arabic country names work too.
 
 - **This is not live.** These are reports collected over hours, days or months, depending on the type.
 - **A spot does not show who is behind an attack.** It is roughly where a machine sits, and many of these machines were hacked themselves.
-- **More spots can simply mean more servers.** Large hosting countries always look busy.
+- **Circles are placed roughly.** From far away one circle stands for a whole area and is moved a little so circles do not overlap. Zoom in for the reported places.
+- **Higher numbers can simply mean more servers.** Large hosting countries always look busy.
 - **Some phishing sites are not drawn.** Sites behind worldwide networks such as Cloudflare have no single location, so they are only counted.
 - **Ransomware numbers are claims made by the gangs.** Victim names are left out on purpose.
 - **AI attacks are counted from headlines**, because I found no free, trusted list by place.
