@@ -1,0 +1,31 @@
+{
+  "name": "marsad-cyber",
+  "version": "1.0.0",
+  "description": "Reported cyber attacks from trusted public sources, on a 3D globe.",
+  "license": "SEE LICENSE IN LICENSE",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server/index.mjs",
+    "assets": "node scripts/assets.mjs",
+    "build": "node scripts/assets.mjs && vite build",
+    "dev": "node server/index.mjs --dev"
+  },
+  "dependencies": {
+    "@fontsource-variable/readex-pro": "^5.3.1",
+    "@ip-location-db/dbip-city-mmdb": "^2.3.2026060513",
+    "lerc": "^2.0.0",
+    "lucide-vue-next": "^1.0.0",
+    "maxmind": "^5.1.1",
+    "pinia": "^2.3.1",
+    "vue": "^3.5.48"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.1.2",
+    "cesium": "1.135",
+    "vite": "^8.4.6"
+  }
+}
